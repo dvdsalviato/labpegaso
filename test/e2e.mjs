@@ -10,7 +10,7 @@ const foto = process.env.FOTO;
 let base = 'http://localhost:5000/';
 let srv;
 if (prova) {
-  const tipi = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webmanifest: 'application/manifest+json' };
+  const tipi = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
   srv = createServer(async (q, r) => {
     const p = new URL(q.url, 'http://x').pathname; const f = p === '/' ? '/index.html' : p;
     try { const d = await readFile(`public${f}`); r.writeHead(200, { 'content-type': tipi[f.split('.').pop()] }); r.end(d); } catch { r.writeHead(404); r.end(); }
@@ -88,7 +88,7 @@ try {
     await A.waitForFunction(() => document.querySelector('.conta[aria-label="Assemblati"] > b').textContent === '2', null, { timeout: 60000 });
     passo('tocchi senza rete inviati al ritorno');
   }
-  await scatta(A, '2-conteggio'); await scatta(B, '3-telefono');
+  await scatta(A, '2-conteggio'); if (foto) { await A.emulateMedia({ colorScheme: 'dark' }); await scatta(A, '2-scuro'); await A.emulateMedia({ colorScheme: 'light' }); } await scatta(B, '3-telefono'); if (foto) { await B.evaluate(() => scrollTo(0, 560)); await scatta(B, '3-telefono-giu'); }
   const totale = () => A.locator('#totale').innerText();
   await A.locator('#f-cat').selectOption('varie'); await A.locator('#f-op').selectOption('Giacomo');
   assert.match(await totale(), /^5 Varie, Giacomo/);
@@ -127,7 +127,7 @@ try {
   await A.locator('.voce', { hasText: 'Garanzie / RMA' }).waitFor();
   await A.locator('.voce', { hasText: 'Garanzie / RMA' }).getByRole('button', { name: 'Rinomina' }).click();
   await A.getByLabel('Nuovo nome').fill('Garanzie'); await A.getByRole('button', { name: 'Salva' }).click();
-  await piu(B, 'Garanzie').waitFor();
+  await piu(B, 'Garanzie').waitFor(); await scatta(A, '7-impostazioni');
   await A.getByRole('button', { name: 'Conteggio' }).click();
   await A.locator('.storico li', { hasText: 'Davide +1 Rientri' }).first().getByRole('button').click();
   await conferma(A); await vale(A, 'Rientri', 1);

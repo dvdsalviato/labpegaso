@@ -1,7 +1,8 @@
 // Tiene in cache l'app così si apre anche senza rete. I dati li gestisce Firestore.
 const VERSIONE = '__BUILD__';
 const CACHE = `lab-${VERSIONE}`;
-const BASE = ['./', `app.js?v=${VERSIONE}`, `style.css?v=${VERSIONE}`, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/favicon.png'];
+const BASE = ['./', `app.js?v=${VERSIONE}`, `style.css?v=${VERSIONE}`, 'manifest.webmanifest', 'icons/icon-192.png',
+  'font/barlow-400.woff2', 'font/barlow-500.woff2', 'font/barlow-600.woff2', 'icons/favicon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));

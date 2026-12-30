@@ -1,5 +1,6 @@
 import { html, render, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
+import { repeat } from 'lit-html/directives/repeat.js';
 import {
   CATEGORIE_SUGGERITE, OPERATORI_INIZIALI, valore, somma, tabella, periodi, intervallo, csv,
   data, ora, dataOra, giornoIso, MESI,
@@ -283,7 +284,7 @@ function testata() {
   const rete = b.prova ? 'Prova: dati solo in questo browser' : !S.linea ? 'Senza rete' : S.inSospeso ? 'Salvataggio…' : 'Aggiornato';
   return html`<header>
     <nav aria-label="Sezioni">${vai('conta', 'Conteggio')}${vai('impostazioni', 'Impostazioni')}</nav>
-    <span class="rete" role="status">${rete}</span>
+    <span class="rete ${!S.linea ? 'ferma' : S.inSospeso ? 'invia' : ''}" role="status">${rete}</span>
     <span class="op">${scelta([{ v: '', t: 'Operatore…' }, ...S.operatori.filter((o) => o.attivo).map((o) => ({ v: o.id, t: o.nome }))],
     S.op?.id, impostaOperatore, { label: 'Operatore', id: 'operatore' })}</span>
   </header>`;
@@ -311,6 +312,7 @@ function scegliPeriodo(v) {
   }
   disegna();
 }
+const GIORNI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
 const nomeOp = (l) => l.creatoDa || '?';
 const segnato = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
@@ -320,13 +322,14 @@ function vistaConta() {
   const delMese = S.mese.filter((l) => l.apertoIl >= meseOra.da);
   const oggi = giornoIso(Date.now());
   return html`
+    <h1>${meseOra.titolo}</h1>
     <div class="contatori">${S.categorie.filter((c) => !c.nascosta).map((c) => {
     const suoi = delMese.filter((l) => l.cat === c.id);
     const n = somma(suoi);
     return html`<section class="conta" aria-label=${c.nome}>
       <h2>${c.nome}</h2>
       <b class="num">${n}</b>
-      <span class="tenue num">questo mese, ${somma(suoi.filter((l) => giornoIso(l.apertoIl) === oggi))} oggi</span>
+      <span class="tenue num">${somma(suoi.filter((l) => giornoIso(l.apertoIl) === oggi))} oggi</span>
       <div class="tasti">
         <button aria-label="Togli 1 da ${c.nome}" title="Cancella la tua ultima riga" ?disabled=${S.op ? !ultimaMia(c.id) : !suoi.length} @click=${() => togli(c.id)}>−</button>
         <button class="forte" aria-label="Aggiungi 1 a ${c.nome}" @click=${() => aggiungi(c.id)}>+</button>
@@ -343,7 +346,7 @@ function riepilogo(tutti) {
   const filtra = (x) => { Object.assign(S.f, x); S.quanti = 100; disegna(); };
   const l = (tutti || []).filter((x) => (!cat || x.cat === cat) && (!op || nomeOp(x) === op)).sort((a, c) => c.apertoIl - a.apertoIl);
   return html`
-    <div class="filtri">
+    <div class="filtri" role="group" aria-label="Filtri">
       ${scelta(elenco, periodo, scegliPeriodo, { label: 'Periodo', id: 'f-periodo' })}
       ${scelta([{ v: '', t: 'Tutte le categorie' }, ...S.categorie.map((c) => ({ v: c.id, t: c.nome }))], cat, (v) => filtra({ cat: v }), { label: 'Categoria', id: 'f-cat' })}
       ${scelta([{ v: '', t: 'Tutti gli operatori' }, ...nomiOp.map((n) => ({ v: n, t: n }))], op, (v) => filtra({ op: v }), { label: 'Filtra per operatore', id: 'f-op' })}
@@ -371,6 +374,13 @@ function incrocio(l) {
     ${m ? griglia({ n: m.n, colonne: ordCat }, [...m.righe].sort((a, c) => a - c).map((k) => ({ k, t: MESI[k] })), 'Mese') : nothing}`;
 }
 
+function giorno(ms) {
+  const d = new Date(ms); const ieri = new Date(); ieri.setDate(ieri.getDate() - 1);
+  if (giornoIso(ms) === giornoIso(Date.now())) return 'Oggi';
+  if (giornoIso(ms) === giornoIso(+ieri)) return 'Ieri';
+  return `${GIORNI[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()].toLowerCase()}`;
+}
+
 function storico(l, titolo, elenco) {
   if (!l.length) {
     const prima = !S.f.periodo && !S.f.cat && !S.f.op && elenco.find((x) => x.v && x.v.length > 4);
@@ -378,7 +388,7 @@ function storico(l, titolo, elenco) {
       ${prima ? html`<div><button @click=${() => scegliPeriodo(prima.v)}>Vedi ${prima.t}</button></div>` : nothing}`;
   }
   const chiave = {
-    recenti: () => '',
+    recenti: (x) => giorno(x.apertoIl),
     mese: (x) => intervallo(giornoIso(x.apertoIl).slice(0, 7)).titolo,
     categoria: (x) => nomi.categoria(x.cat),
     operatore: nomeOp,
@@ -387,12 +397,13 @@ function storico(l, titolo, elenco) {
   for (const x of l) { const k = chiave(x); if (!gruppi.has(k)) gruppi.set(k, []); gruppi.get(k).push(x); }
   const ordinati = [...gruppi];
   if (S.f.ordine === 'categoria' || S.f.ordine === 'operatore') ordinati.sort((a, c) => a[0].localeCompare(c[0]));
+  const perGiorno = S.f.ordine === 'recenti';
   let posto = S.quanti;
   return html`<div class="storico">${ordinati.map(([k, v]) => {
     const mostra = v.slice(0, Math.max(0, posto)); posto -= mostra.length;
     return html`${k ? html`<h3>${k} <span class="num">${somma(v)}</span></h3>` : nothing}
-      ${mostra.length ? html`<ul>${mostra.map((x) => html`<li><span><b>${nomeOp(x)}</b> <span class="num ${valore(x) < 0 ? 'rosso' : ''}">${segnato(valore(x))}</span> ${nomi.categoria(x.cat)}</span>
-        <time class="tenue num">${data(x.apertoIl)} ${ora(x.apertoIl)}</time>
+      ${mostra.length ? html`<ul>${repeat(mostra, (x) => x.id, (x) => html`<li class=${Date.now() - x.apertoIl < 3000 ? 'nuova' : ''}><span><b>${nomeOp(x)}</b> <span class="num ${valore(x) < 0 ? 'rosso' : ''}">${segnato(valore(x))}</span> ${nomi.categoria(x.cat)}</span>
+        <time class="tenue num">${perGiorno ? '' : `${data(x.apertoIl)} `}${ora(x.apertoIl)}</time>
         <button class="nudo" style=${mia(x) ? '' : 'visibility:hidden'} aria-label="Cancella riga" title="Cancella riga" @click=${() => cancella(x)}>×</button></li>`)}</ul>` : nothing}`;
   })}</div>
   ${l.length > S.quanti ? html`<button @click=${() => { S.quanti += 200; disegna(); }}>Mostra altri</button>` : nothing}`;

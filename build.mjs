@@ -21,7 +21,7 @@ await build({
 for (const f of ['index.html', 'sw.js']) {
   writeFileSync(`${out}/${f}`, readFileSync(`src/${f}`, 'utf8').replaceAll('__BUILD__', versione));
 }
-for (const f of ['style.css', 'manifest.webmanifest', 'icons', '.well-known']) {
+for (const f of ['style.css', 'manifest.webmanifest', 'icons', 'font', '.well-known']) {
   cpSync(`src/${f}`, `${out}/${f}`, { recursive: true });
 }
 writeFileSync(`${out}/versione.json`, JSON.stringify({ v: versione }));
