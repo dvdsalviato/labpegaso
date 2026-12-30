@@ -224,9 +224,17 @@ async function conOperatore() {
   if (id) impostaOperatore(id);
   return !!id;
 }
-async function segna(cat, segno) {
+async function aggiungi(cat) {
+  if (await conOperatore()) segnala(L.segna(cat));
+}
+// Ognuno toglie solo le proprie righe: quelle dell'operatore scelto in alto.
+const mia = (l) => !!S.op && nomeOp(l) === S.op.nome;
+const ultimaMia = (cat) => S.mese.filter((l) => l.cat === cat && l.apertoIl >= intervallo('').da && mia(l) && valore(l) > 0)
+  .sort((a, c) => c.apertoIl - a.apertoIl)[0];
+async function togli(cat) {
   if (!(await conOperatore())) return;
-  segnala(L.segna(cat, segno));
+  const x = ultimaMia(cat);
+  if (x) await cancella(x); else avviso(`${S.op.nome} non ha righe in ${nomi.categoria(cat)} questo mese`);
 }
 
 // ---------- pezzi di pagina ----------
@@ -320,8 +328,8 @@ function vistaConta() {
       <b class="num">${n}</b>
       <span class="tenue num">questo mese, ${somma(suoi.filter((l) => giornoIso(l.apertoIl) === oggi))} oggi</span>
       <div class="tasti">
-        <button aria-label="Togli 1 da ${c.nome}" ?disabled=${n <= 0} @click=${() => segna(c.id, -1)}>−</button>
-        <button class="forte" aria-label="Aggiungi 1 a ${c.nome}" @click=${() => segna(c.id, 1)}>+</button>
+        <button aria-label="Togli 1 da ${c.nome}" title="Cancella la tua ultima riga" ?disabled=${S.op ? !ultimaMia(c.id) : !suoi.length} @click=${() => togli(c.id)}>−</button>
+        <button class="forte" aria-label="Aggiungi 1 a ${c.nome}" @click=${() => aggiungi(c.id)}>+</button>
       </div></section>`;
   })}</div>
     ${riepilogo(S.f.periodo ? S.altro : delMese)}`;
@@ -385,12 +393,12 @@ function storico(l, titolo, elenco) {
     return html`${k ? html`<h3>${k} <span class="num">${somma(v)}</span></h3>` : nothing}
       ${mostra.length ? html`<ul>${mostra.map((x) => html`<li><span><b>${nomeOp(x)}</b> <span class="num ${valore(x) < 0 ? 'rosso' : ''}">${segnato(valore(x))}</span> ${nomi.categoria(x.cat)}</span>
         <time class="tenue num">${data(x.apertoIl)} ${ora(x.apertoIl)}</time>
-        <button class="nudo" aria-label="Cancella riga" title="Cancella riga" @click=${() => cancella(x)}>×</button></li>`)}</ul>` : nothing}`;
+        <button class="nudo" style=${mia(x) ? '' : 'visibility:hidden'} aria-label="Cancella riga" title="Cancella riga" @click=${() => cancella(x)}>×</button></li>`)}</ul>` : nothing}`;
   })}</div>
   ${l.length > S.quanti ? html`<button @click=${() => { S.quanti += 200; disegna(); }}>Mostra altri</button>` : nothing}`;
 }
 async function cancella(x) {
-  if (!(await chiedi('Cancellare questa riga?', rigaTesto(x), [{ v: 1, t: 'Cancella', rosso: true }])) || !(await conOperatore())) return;
+  if (!(await chiedi('Sei sicuro di voler cancellare?', rigaTesto(x), [{ v: 1, t: 'Cancella', rosso: true }])) || !mia(x)) return;
   segnala(L.cestina(x, true));
 }
 function esportaCsv(l, titolo) {
@@ -511,8 +519,8 @@ const rigaTesto = (l) => `${nomeOp(l)} ${segnato(valore(l))} ${nomi.categoria(l.
 function pCestino(ad) {
   return html`<section class="pannello"><h2>Cestino</h2>
     ${!S.cestino ? html`<div class="riga"><button @click=${() => { stopCestino?.(); stopCestino = b.guarda('lavori', [['eliminato', '==', true]], (l) => { S.cestino = l.sort((a, c) => c.modIl - a.modIl); disegna(); }, (e) => avviso(spiega(e))); }}>Mostra righe cancellate</button></div>`
-    : S.cestino.length ? html`<div>${S.cestino.map((l) => html`<div class="voce"><span>${rigaTesto(l)}<br><span class="tenue num">${l.modDa}, ${dataOra(l.modIl)}</span></span>
-      <button @click=${async () => { if (await conOperatore()) segnala(L.cestina(l, false)); }}>Riprendi</button>
+    : S.cestino.length ? html`<div>${S.cestino.map((l) => html`<div class="voce"><span>${rigaTesto(l)}<br><span class="tenue num">cancellata da ${l.modDa}, ${dataOra(l.modIl)}</span></span>
+      ${mia(l) || ad ? html`<button @click=${async () => { if (await conOperatore()) segnala(L.cestina(l, false)); }}>Riprendi</button>` : nothing}
       ${ad ? html`<button class="rosso" @click=${async () => { if (await chiedi('Eliminare per sempre?', `${rigaTesto(l)}. Resta solo nei backup già fatti.`, [{ v: 1, t: 'Elimina per sempre', rosso: true }])) segnala(L.eliminaPerSempre(l)); }}>Elimina</button>` : nothing}</div>`)}</div>` : html`<p class="tenue">Il cestino è vuoto.</p>`}
   </section>`;
 }

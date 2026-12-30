@@ -24,11 +24,13 @@ test('configurazione iniziale', async () => {
   assert.deepEqual((await b.elenca('operatori')).map((o) => o.nome).sort(), ['Davide', 'Edoardo', 'Giacomo']);
   assert.equal((await b.leggi('accessi/d@x.it')).admin, true);
 });
-test('più e meno, tabella e vecchie righe senza segno', async () => {
+test('più, cestino, tabella e vecchie righe senza segno', async () => {
   const { b, L } = await nuovo();
-  await L.segna('rientri', 1); await L.segna('rientri', 1); await L.segna('nuovi', 1); await L.segna('rientri', -1);
-  await b.scrivi([['set', 'lavori/vecchia', { cat: 'nuovi', qta: 5, creatoDa: 'Giacomo', apertoIl: 1 }]]);
-  const l = await b.elenca('lavori');
+  await L.segna('rientri'); await L.segna('nuovi'); await L.segna('varie');
+  const v = (await b.elenca('lavori', [['cat', '==', 'varie']]))[0];
+  await L.cestina(v, true); assert.equal((await leggi(b, v.id)).storia[1].cosa, 'Spostato nel cestino');
+  await b.scrivi([['set', 'lavori/vecchia', { cat: 'nuovi', qta: 5, eliminato: false, creatoDa: 'Giacomo', apertoIl: 1 }]]);
+  const l = await b.elenca('lavori', [['eliminato', '==', false]]);
   assert.equal(somma(l), 7);
   const t = tabella(l, (x) => x.cat, (x) => x.creatoDa);
   assert.equal(t.n('rientri'), 1); assert.equal(t.n('nuovi', 'Giacomo'), 5); assert.equal(t.n('nuovi', 'Davide'), 1); assert.equal(t.n('x'), 0);

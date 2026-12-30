@@ -31,12 +31,12 @@ export function creaLogica(b, chi) {
     },
 
     // ---------- conteggio ----------
-    /** Un tocco su + o −: una riga nuova. Più persone insieme non si sovrascrivono mai. */
-    segna(cat, segno) {
+    /** Un tocco su +: una riga nuova, che vale 1. Più persone insieme non si sovrascrivono mai. */
+    segna(cat) {
       const il = Date.now();
       return b.scrivi([['set', `lavori/${b.nuovoId()}`, {
-        cat, qta: 1, segno, apertoIl: il, creatoDa: chi().op.nome, creatoMail: chi().mail, modDa: chi().op.nome, modIl: il,
-        eliminato: false, storia: [voce(segno > 0 ? 'Aggiunto' : 'Tolto', il)],
+        cat, qta: 1, segno: 1, apertoIl: il, creatoDa: chi().op.nome, creatoMail: chi().mail, modDa: chi().op.nome, modIl: il,
+        eliminato: false, storia: [voce('Aggiunto', il)],
         // campi richiesti dalle regole del database
         stato: 'chiuso', aperto: false, numero: null,
       }]]);
