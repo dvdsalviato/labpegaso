@@ -5,7 +5,8 @@ import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, writeBa
 
 let env;
 const come = (email, verificata = true) => env.authenticatedContext(email, { email, email_verified: verificata }).firestore();
-const V = (mail) => ({ il: 1, op: 'X', mail, cosa: 'c' });
+let n = 0;
+const V = (mail) => ({ il: ++n, op: 'X', mail, cosa: 'c' });
 const lavoro = (mail, x = {}) => ({ cat: 'rientri', stato: 'da_fare', apertoIl: 1, qta: 1, aperto: true, eliminato: false, numero: null, storia: [V(mail)], ...x });
 
 before(async () => { setLogLevel('error'); env = await initializeTestEnvironment({ projectId: 'demo-lab', firestore: { rules: readFileSync('firestore.rules', 'utf8') } }); });
