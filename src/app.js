@@ -174,6 +174,7 @@ const trova = (id) => [S.aperti, S.mese, S.chiusi, S.archivio?.lavori || [], S.c
   .map((x) => x.find((l) => l.id === id)).filter(Boolean).sort((a, c) => c.modIl - a.modIl)[0];
 
 const inNumerazione = new Set();
+const tentativi = {};
 function numera() {
   if (!S.linea) return;
   for (const l of [...S.aperti, ...S.mese, ...S.chiusi]) {
@@ -182,7 +183,11 @@ function numera() {
     if (l.creatoMail !== S.utente.mail && Date.now() - l.apertoIl < 120000) continue;
     inNumerazione.add(l.id);
     L.assegnaNumero(l.id).catch((e) => console.warn('numero', e))
-      .finally(() => setTimeout(() => inNumerazione.delete(l.id), 5000));
+      // un lavoro appena inserito può non essere ancora arrivato al server: si riprova, sempre più di rado
+      .finally(() => {
+        tentativi[l.id] = (tentativi[l.id] || 0) + 1;
+        setTimeout(() => { inNumerazione.delete(l.id); numera(); }, Math.min(60000, 1000 * 2 ** tentativi[l.id]));
+      });
   }
 }
 
