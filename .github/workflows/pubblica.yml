@@ -34,7 +34,7 @@ jobs:
       - name: Regole del database
         run: npm run test:regole 2>&1 | tee regole.log; exit ${PIPESTATUS[0]}
       - name: App completa con due dispositivi
-        run: npm run test:e2e 2>&1 | tee e2e.log; exit ${PIPESTATUS[0]}
+        run: npm run test:e2e 2>&1 | grep -v "hosting:.*HTTP/" | tee e2e.log; exit ${PIPESTATUS[0]}
       - name: Motivo dell'errore
         if: failure()
         run: |

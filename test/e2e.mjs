@@ -71,7 +71,7 @@ try {
     await A.getByLabel('Email Google').fill('Giacomo@x.it');
     await A.getByLabel('Utente collegato').selectOption('Giacomo');
     await A.getByRole('button', { name: 'Abilita' }).click();
-    await A.getByRole('button', { name: 'Lavori' }).click();
+    await A.getByRole('button', { name: 'Lavori', exact: true }).click();
     passo('account non abilitato bloccato, poi abilitato in diretta');
   }
   await B.getByText('Bianchi Srl').waitFor();
@@ -152,7 +152,7 @@ try {
   await A.getByRole('button', { name: '+ Garanzie / RMA' }).click();
   await A.locator('.voce', { hasText: 'Garanzie / RMA' }).waitFor();
   await scatta(A, '7-impostazioni');
-  await A.getByRole('button', { name: 'Lavori' }).click();
+  await A.getByRole('button', { name: 'Lavori', exact: true }).click();
   await A.locator('tr', { hasText: 'Studio Verdi' }).click();
   await A.locator('#f-cliente').fill('Studio Verdi 2'); await A.getByRole('button', { name: 'Salva', exact: true }).click();
   await A.getByText('Studio Verdi 2').waitFor();
@@ -161,7 +161,7 @@ try {
   await scelta.selectOption({ index: 1 });
   await A.getByRole('button', { name: /Riporta anche i modificati/ }).click();
   await A.getByText('Ripristino completato').waitFor();
-  await A.getByRole('button', { name: 'Lavori' }).click();
+  await A.getByRole('button', { name: 'Lavori', exact: true }).click();
   await A.getByText('Studio Verdi', { exact: false }).first().waitFor();
   assert.equal(await A.getByText('Studio Verdi 2').count(), 0);
   passo('utenti, categorie, ripristino');
