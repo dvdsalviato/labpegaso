@@ -88,6 +88,26 @@ try {
     await A.waitForFunction(() => document.querySelector('.conta[aria-label="Assemblati"] > b').textContent === '2', null, { timeout: 60000 });
     passo('tocchi senza rete inviati al ritorno');
   }
+  // ordine delle categorie: mouse sul PC, dito sul telefono, ognuno il suo
+  const ordine = (p) => p.locator('.conta').evaluateAll((x) => x.map((e) => [Number(getComputedStyle(e).order), e.ariaLabel]).sort((a, c) => a[0] - c[0]).map((e) => e[1]).join());
+  const centro = async (p, c, f = 'h2') => { const r = await p.locator(`.conta[aria-label="${c}"] ${f}`).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  await A.evaluate(() => scrollTo(0, 0)); await B.evaluate(() => scrollTo(0, 0));
+  let [da, a] = [await centro(A, 'Varie'), await centro(A, 'Rientri')];
+  await A.mouse.move(da.x, da.y); await A.mouse.down(); await A.mouse.move(a.x, a.y, { steps: 12 }); await scatta(A, '2-trascina'); await A.mouse.up();
+  assert.equal(await ordine(A), 'Varie,Rientri,Nuovi PC,Assemblati');
+  assert.equal(await ordine(B), 'Rientri,Nuovi PC,Assemblati,Varie');
+  await vale(A, 'Varie', 10);
+  const cdp = await B.context().newCDPSession(B);
+  [da, a] = [await centro(B, 'Rientri', '.maniglia'), await centro(B, 'Assemblati')];
+  const dito = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+  await dito('touchStart', da);
+  for (let i = 1; i <= 10; i++) await dito('touchMove', { x: da.x + (a.x - da.x) * i / 10, y: da.y + (a.y - da.y) * i / 10 });
+  await dito('touchEnd'); await B.waitForTimeout(100);
+  assert.equal(await ordine(B), 'Nuovi PC,Assemblati,Rientri,Varie');
+  await A.locator('.conta[aria-label="Varie"] .maniglia').press('ArrowRight'); await A.waitForTimeout(50);
+  assert.equal(await ordine(A), 'Rientri,Varie,Nuovi PC,Assemblati');
+  if (!prova) { await A.reload(); await vale(A, 'Varie', 10); assert.equal(await ordine(A), 'Rientri,Varie,Nuovi PC,Assemblati'); }
+  passo('ordine delle categorie con mouse, dito e tastiera');
   await scatta(A, '2-conteggio'); if (foto) { await A.emulateMedia({ colorScheme: 'dark' }); await scatta(A, '2-scuro'); await A.emulateMedia({ colorScheme: 'light' }); } await scatta(B, '3-telefono'); if (foto) { await B.evaluate(() => scrollTo(0, 560)); await scatta(B, '3-telefono-giu'); }
   const totale = () => A.locator('#totale').innerText();
   await A.locator('#f-cat').selectOption('varie'); await A.locator('#f-op').selectOption('Giacomo');

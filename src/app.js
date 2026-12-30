@@ -177,7 +177,7 @@ async function controllaVersione() {
     if (r.ok) S.aggiorna = (await r.json()).v !== __BUILD__;
     disegna();
     // se nessuno sta usando la pagina si aggiorna da sola
-    if (S.aggiorna && !S.domanda && !S.inSospeso && !S.occupato && (document.hidden || Date.now() - ultimoGesto > 60000)) location.reload();
+    if (S.aggiorna && !S.domanda && !trascina && !S.inSospeso && !S.occupato && (document.hidden || Date.now() - ultimoGesto > 60000)) location.reload();
   } catch { /* senza rete */ }
 }
 let inManutenzione = false;
@@ -279,14 +279,18 @@ function ingresso() {
   }
 }
 
+const ingranaggio = html`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M10.3 3h3.4l.5 2.6 1.7.9 2.5-.9 1.7 2.9-2 1.7v1.9l2 1.7-1.7 2.9-2.5-.9-1.7 1-.5 2.6h-3.4l-.5-2.6-1.7-1-2.5.9-1.7-2.9 2-1.7v-1.9l-2-1.7 1.7-2.9 2.5.9 1.7-.9z"/></svg>`;
 function testata() {
-  const vai = (v, t) => html`<button aria-current=${S.vista === v ? 'page' : nothing} @click=${() => { S.vista = v; disegna(); }}>${t}</button>`;
-  const rete = b.prova ? 'Prova: dati solo in questo browser' : !S.linea ? 'Senza rete' : S.inSospeso ? 'Salvataggio…' : 'Aggiornato';
+  const casa = S.vista === 'conta';
+  const vai = (v) => { S.vista = v; scrollTo(0, 0); disegna(); };
+  const rete = !S.linea ? 'Senza rete' : S.inSospeso ? 'Salvataggio in corso' : 'Tutto salvato';
   return html`<header>
-    <nav aria-label="Sezioni">${vai('conta', 'Conteggio')}${vai('impostazioni', 'Impostazioni')}</nav>
-    <span class="rete ${!S.linea ? 'ferma' : S.inSospeso ? 'invia' : ''}" role="status">${rete}</span>
+    <button class="casa" aria-current=${casa ? 'page' : nothing} @click=${() => vai('conta')}>${casa ? '' : html`<span aria-hidden="true">‹ </span>`}Conteggio</button>
+    ${b.prova ? html`<span class="tenue">Prova</span>` : nothing}
+    <span class="rete ${!S.linea ? 'ferma' : S.inSospeso ? 'invia' : ''}" role="status" title=${rete}><span class="solo-voce">${rete}</span></span>
     <span class="op">${scelta([{ v: '', t: 'Operatore…' }, ...S.operatori.filter((o) => o.attivo).map((o) => ({ v: o.id, t: o.nome }))],
     S.op?.id, impostaOperatore, { label: 'Operatore', id: 'operatore' })}</span>
+    <button class="nudo ingr" aria-label="Impostazioni" title="Impostazioni" aria-current=${casa ? nothing : 'page'} @click=${() => vai(casa ? 'impostazioni' : 'conta')}>${ingranaggio}</button>
   </header>`;
 }
 
@@ -312,6 +316,49 @@ function scegliPeriodo(v) {
   }
   disegna();
 }
+// ---------- ordine delle categorie, proprio di ogni dispositivo ----------
+let ordine = []; try { ordine = JSON.parse(memo.get('ordine')) || []; } catch { /* ordine di partenza */ }
+let trascina = null; // { id, x, y, attivo, ids }
+const posto = (elenco, id) => { const i = elenco.indexOf(id); return i < 0 ? 999 : i; };
+const visibili = () => S.categorie.filter((c) => !c.nascosta).sort((a, c) => posto(ordine, a.id) - posto(ordine, c.id));
+function salvaOrdine(ids) { ordine = ids; memo.set('ordine', JSON.stringify(ids)); disegna(); }
+function sposta(ids, id, dove) {
+  const r = ids.filter((x) => x !== id); r.splice(Math.max(0, dove), 0, id); return r;
+}
+function prendi(e, id) {
+  const maniglia = e.target.closest('.maniglia');
+  if (e.button || trascina || (!maniglia && (e.pointerType !== 'mouse' || e.target.closest('button')))) return;
+  trascina = { id, x: e.clientX, y: e.clientY, attivo: false, ids: visibili().map((c) => c.id), punt: e.pointerId };
+}
+addEventListener('pointermove', (e) => {
+  const t = trascina;
+  if (!t || e.pointerId !== t.punt) return;
+  if (!t.attivo) {
+    if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 6) return;
+    t.attivo = true; getSelection()?.removeAllRanges();
+  }
+  const sotto = document.elementFromPoint(e.clientX, e.clientY)?.closest('.conta')?.dataset.id;
+  if (sotto && sotto !== t.id) t.ids = sposta(t.ids, t.id, t.ids.indexOf(sotto));
+  disegna();
+});
+const lascia = (salva) => (e) => {
+  const t = trascina;
+  if (!t || (e.pointerId !== undefined && e.pointerId !== t.punt)) return;
+  trascina = null;
+  if (t.attivo && salva) salvaOrdine(t.ids); else disegna();
+};
+addEventListener('pointerup', lascia(true));
+addEventListener('pointercancel', lascia(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') lascia(false)(e); });
+function frecce(e, id) {
+  const passo = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  if (!passo) return;
+  e.preventDefault();
+  const ids = visibili().map((c) => c.id);
+  salvaOrdine(sposta(ids, id, ids.indexOf(id) + passo));
+  setTimeout(() => document.querySelector(`.conta[data-id="${CSS.escape(id)}"] .maniglia`)?.focus());
+}
+
 const GIORNI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
 const nomeOp = (l) => l.creatoDa || '?';
 const segnato = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -323,11 +370,13 @@ function vistaConta() {
   const oggi = giornoIso(Date.now());
   return html`
     <h1>${meseOra.titolo}</h1>
-    <div class="contatori">${S.categorie.filter((c) => !c.nascosta).map((c) => {
+    <div class="contatori ${trascina?.attivo ? 'sposta' : ''}">${repeat(visibili(), (c) => c.id, (c) => {
     const suoi = delMese.filter((l) => l.cat === c.id);
     const n = somma(suoi);
-    return html`<section class="conta" aria-label=${c.nome}>
+    return html`<section class="conta ${trascina?.attivo && trascina.id === c.id ? 'presa' : ''}" aria-label=${c.nome} data-id=${c.id}
+      style=${trascina?.attivo ? `order:${trascina.ids.indexOf(c.id)}` : ''} @pointerdown=${(e) => prendi(e, c.id)}>
       <h2>${c.nome}</h2>
+      <button class="nudo maniglia" aria-label="Sposta ${c.nome}" title="Trascina per spostare" @keydown=${(e) => frecce(e, c.id)}></button>
       <b class="num">${n}</b>
       <span class="tenue num">${somma(suoi.filter((l) => giornoIso(l.apertoIl) === oggi))} oggi</span>
       <div class="tasti">
@@ -507,11 +556,9 @@ function pCategorie(ad) {
   const salva = (elenco) => segnala(L.salvaCategorie(elenco));
   const cambia = (id, x) => salva(S.categorie.map((c) => (c.id === id ? { ...c, ...x } : c)));
   const nuove = CATEGORIE_SUGGERITE.filter((c) => !S.categorie.some((x) => x.id === c.id));
-  const sposta = (i) => { const e = [...S.categorie]; [e[i - 1], e[i]] = [e[i], e[i - 1]]; salva(e); };
   return html`<section class="pannello"><h2>Categorie</h2>
-    <div>${S.categorie.map((c, i) => html`<div class="voce"><span class=${c.nascosta ? 'tenue' : ''}>${c.nome}${c.nascosta ? ' (nascosta)' : ''}</span>
-      ${ad ? html`${i ? html`<button aria-label="Sposta su ${c.nome}" @click=${() => sposta(i)}>↑</button>` : nothing}
-        <button @click=${() => { S.catAperta = S.catAperta === c.id ? null : c.id; disegna(); }}>${S.catAperta === c.id ? 'Annulla' : 'Rinomina'}</button>
+    <div>${S.categorie.map((c) => html`<div class="voce"><span class=${c.nascosta ? 'tenue' : ''}>${c.nome}${c.nascosta ? ' (nascosta)' : ''}</span>
+      ${ad ? html`<button @click=${() => { S.catAperta = S.catAperta === c.id ? null : c.id; disegna(); }}>${S.catAperta === c.id ? 'Annulla' : 'Rinomina'}</button>
         <button @click=${() => cambia(c.id, { nascosta: !c.nascosta })}>${c.nascosta ? 'Mostra' : 'Nascondi'}</button>` : nothing}
       ${ad && S.catAperta === c.id ? html`<form style="flex-basis:100%" class="riga" @submit=${(e) => {
         e.preventDefault(); const nome = e.target.nome.value.trim();
