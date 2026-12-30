@@ -1,7 +1,7 @@
 {
   "name": "Lab Pegaso",
   "short_name": "Lab",
-  "description": "Registro lavori di laboratorio.",
+  "description": "Conteggio lavori di laboratorio.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

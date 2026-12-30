@@ -32,31 +32,19 @@ try {
   if (!prova) await A.getByRole('button', { name: 'Accedi con Google' }).click();
   await scatta(A, '1-configurazione');
   await A.getByRole('button', { name: 'Davide' }).click();
-  await A.getByRole('button', { name: 'Aggiungi in Rientri' }).waitFor();
+  const piu = (p, c) => p.getByRole('button', { name: `Aggiungi 1 a ${c}` });
+  const meno = (p, c) => p.getByRole('button', { name: `Togli 1 da ${c}` });
+  const vale = async (p, c, n) => p.waitForFunction(([x, y]) => document.querySelector(`.conta[aria-label="${x}"] > b`)?.textContent === y, [c, String(n)]);
+  const righe = (p) => p.locator('.storico li > span').allTextContents();
+  await piu(A, 'Rientri').waitFor();
   assert.deepEqual((await A.locator('#operatore option').allTextContents()).slice(1), ['Davide', 'Edoardo', 'Giacomo']);
+  assert.ok(await meno(A, 'Rientri').isDisabled());
   passo('prima configurazione');
-
-  await A.getByRole('button', { name: 'Aggiungi in Rientri' }).click();
-  await A.locator('#f-tipo').selectOption('Notebook');
-  await A.locator('#f-cliente').fill('Bianchi Srl');
-  await A.locator('#f-modello').fill('HP 250 G9');
-  await A.locator('#f-descr').fill('Non si accende dopo aggiornamento');
-  await scatta(A, '2-nuovo');
-  await A.getByRole('button', { name: 'Salva', exact: true }).click();
-  await A.getByText(/^\d\d-0001$/).waitFor();
-  passo('inserimento e numero progressivo');
-
-  await A.keyboard.press('n');
-  await A.locator('#f-cat').selectOption({ label: 'Nuovi PC' });
-  await A.locator('#f-qta').fill('5'); await A.locator('#f-cliente').fill('Studio Verdi');
-  await A.getByRole('button', { name: 'Salva e nuovo' }).click();
-  await A.locator('#f-cliente').fill('Neri'); await A.locator('#f-urgente').count();
-  await A.getByLabel('Urgente').check();
-  await A.locator('#f-cliente').press('Enter');
-  await A.locator('dialog').waitFor({ state: 'detached' });
-  await A.getByText(/^\d\d-0003$/).waitFor();
-  assert.match(await A.locator('.cat', { hasText: 'Nuovi PC' }).innerText(), /\n6\n/);
-  passo('quantità e inserimento in serie');
+  for (let i = 0; i < 3; i++) await piu(A, 'Rientri').click();
+  await meno(A, 'Rientri').click(); await vale(A, 'Rientri', 2);
+  await A.waitForTimeout(20); await piu(A, 'Assemblati').click(); await vale(A, 'Assemblati', 1);
+  assert.deepEqual((await righe(A)).map((x) => x.trim()), ['Davide +1 Assemblati', 'Davide −1 Rientri', 'Davide +1 Rientri', 'Davide +1 Rientri', 'Davide +1 Rientri']);
+  passo('più, meno e storico');
 
   // secondo dispositivo
   let B;
@@ -71,100 +59,72 @@ try {
     await A.getByLabel('Email Google').fill('Giacomo@x.it');
     await A.getByLabel('Utente collegato').selectOption('Giacomo');
     await A.getByRole('button', { name: 'Abilita' }).click();
-    await A.getByRole('button', { name: 'Lavori', exact: true }).click();
+    await A.getByRole('button', { name: 'Conteggio' }).click();
     passo('account non abilitato bloccato, poi abilitato in diretta');
   }
-  await B.getByText('Bianchi Srl').waitFor();
+  await vale(B, 'Rientri', 2);
   if (prova) await B.locator('#operatore').selectOption('Giacomo');
   else assert.equal(await B.locator('#operatore').inputValue(), 'giacomo');
-  await scatta(B, '3-telefono');
-  await B.locator('tr', { hasText: 'Bianchi' }).locator('select').selectOption('in_corso');
-  const rigaA = A.locator('tr', { hasText: 'Bianchi' });
-  await rigaA.locator('.c-mod', { hasText: 'Giacomo' }).waitFor();
-  assert.equal(await rigaA.locator('select').inputValue(), 'in_corso');
-  passo('modifica dal telefono visibile sul PC con il nome');
-
-  // due schede aperte insieme su campi diversi
-  await A.locator('tr', { hasText: 'Bianchi' }).click();
-  await A.locator('#f-note').fill('Provato altro alimentatore');
-  await B.locator('tr', { hasText: 'Bianchi' }).click();
-  await B.locator('#f-seriale').fill('SN123');
-  await B.getByRole('button', { name: 'Salva', exact: true }).click();
-  await A.waitForFunction(() => document.querySelector('#f-seriale').value === 'SN123');
-  assert.equal(await A.locator('#f-note').inputValue(), 'Provato altro alimentatore');
-  await A.locator('#f-statolav').selectOption('chiuso');
-  await scatta(A, '4-scheda');
-  await A.getByRole('button', { name: 'Salva', exact: true }).click();
-  await A.getByRole('button', { name: 'Non riparato' }).click();
-  await rigaA.waitFor({ state: 'detached' });
-  await A.locator('#f-stato').selectOption('chiuso');
-  await A.getByText('Non riparato').waitFor();
-  await A.locator('tr', { hasText: 'Bianchi' }).click();
-  const storia = await A.locator('.storia').innerText();
-  assert.match(storia, /Seriale: — → SN123/); assert.match(storia, /Note: — → Provato/); assert.match(storia, /Giacomo/);
-  await A.getByRole('button', { name: 'Chiudi', exact: true }).click();
-  passo('modifiche contemporanee unite, esito e storia');
-
-  // senza rete
+  await piu(B, 'Nuovi PC').click();
+  await A.locator('.storico li', { hasText: 'Giacomo +1 Nuovi PC' }).waitFor();
+  passo('tocco dal telefono visibile sul PC con il nome');
+  // la memoria del browser non regge due schede nello stesso istante: in prova si va in sequenza
+  if (prova) for (let i = 0; i < 5; i++) { await piu(A, 'Varie').click(); await vale(B, 'Varie', 2 * i + 1); await piu(B, 'Varie').click(); await vale(A, 'Varie', 2 * i + 2); }
+  else await Promise.all([...Array(5)].flatMap(() => [piu(A, 'Varie').click(), piu(B, 'Varie').click()]));
+  await vale(A, 'Varie', 10); await vale(B, 'Varie', 10);
+  passo('tocchi contemporanei: nessuno perso');
   if (!prova) {
     await tel.setOffline(true);
-    await B.locator('tr', { hasText: 'Neri' }).locator('select').selectOption('attesa');
     await B.getByText('Senza rete:').waitFor();
-    await B.getByRole('button', { name: 'Aggiungi in Varie' }).click();
-    await B.locator('#f-cliente').fill('Offline Spa');
-    await B.getByRole('button', { name: 'Salva', exact: true }).click();
-    await B.getByText('senza numero').waitFor();
+    await piu(B, 'Assemblati').click(); await vale(B, 'Assemblati', 2);
+    await A.waitForTimeout(1500); await vale(A, 'Assemblati', 1);
     await tel.setOffline(false);
-    await A.locator('#f-stato').selectOption('aperti');
-    await A.locator('tr', { hasText: 'Offline Spa' }).getByText(/-0004$/).waitFor({ timeout: 60000 });
-    assert.equal(await A.locator('tr', { hasText: 'Neri' }).locator('select').inputValue(), 'attesa');
-    passo('modifiche senza rete inviate al ritorno');
+    await A.waitForFunction(() => document.querySelector('.conta[aria-label="Assemblati"] > b').textContent === '2', null, { timeout: 60000 });
+    passo('tocchi senza rete inviati al ritorno');
   }
-
-  await A.locator('#f-stato').selectOption('aperti'); await scatta(A, '5-lavori');
-  await A.locator('tr', { hasText: 'Studio Verdi' }).click();
-  await A.getByLabel('Montaggio').count(); await A.getByLabel('Driver e BIOS').check();
-  await A.locator('.storia').getByText('Fatto: Driver e BIOS').waitFor();
-  await A.getByRole('button', { name: 'Elimina' }).click();
-  await A.getByRole('button', { name: 'Sposta nel cestino' }).click();
-  await A.locator('tr', { hasText: 'Studio Verdi' }).waitFor({ state: 'detached' });
-
-  await A.getByRole('button', { name: 'Conteggi' }).click();
-  await A.locator('.pannello tr', { hasText: 'Rientri' }).waitFor();
-  assert.deepEqual(await A.locator('.pannello').first().locator('tr', { hasText: 'Rientri' }).locator('td').allTextContents(), ['Rientri', '1', '0', '1', '0', '1']);
-  await scatta(A, '6-conteggi');
-  passo('passaggi, cestino, conteggi');
+  await scatta(A, '2-conteggio'); await scatta(B, '3-telefono');
+  const totale = () => A.locator('#totale').innerText();
+  await A.locator('#f-cat').selectOption('varie'); await A.locator('#f-op').selectOption('Giacomo');
+  assert.match(await totale(), /^5 Varie, Giacomo/);
+  await A.locator('#f-op').selectOption(''); await A.locator('#f-cat').selectOption('');
+  await A.locator('#f-ordine').selectOption('categoria');
+  assert.match((await A.locator('.storico h3').allTextContents()).join('|'), /Assemblati \d\|Nuovi PC 1\|Rientri 2\|Varie 10/);
+  await A.locator('#f-periodo').selectOption(String(new Date().getFullYear()));
+  await A.getByText(/^Anno \d+$/).last().waitFor(); await A.locator('.riep table').nth(1).waitFor();
+  await scatta(A, '4-anno');
+  await A.locator('#f-periodo').selectOption(''); await A.locator('#f-ordine').selectOption('recenti');
+  const [foglio] = await Promise.all([A.waitForEvent('download'), A.getByRole('button', { name: 'Esporta per Excel' }).click()]);
+  assert.match(await readFile(await foglio.path(), 'utf8'), /Rientri;Davide;-1/);
+  passo('filtri, ordinamento, riepilogo, Excel');
+  await A.locator('.storico li', { hasText: 'Giacomo +1 Nuovi PC' }).getByRole('button').click();
+  await A.getByRole('button', { name: 'Cancella', exact: true }).click(); await vale(B, 'Nuovi PC', 0);
 
   await A.getByRole('button', { name: 'Impostazioni' }).click();
-  await A.getByRole('button', { name: 'Mostra lavori eliminati' }).click();
+  await A.getByRole('button', { name: 'Mostra righe cancellate' }).click();
   await A.getByRole('button', { name: 'Riprendi' }).click();
-  await A.getByText('Il cestino è vuoto').waitFor();
+  await A.getByText('Il cestino è vuoto').waitFor(); await vale(B, 'Nuovi PC', 1);
+  passo('cancella e riprendi una riga');
   await A.getByText(/Ultimo:/).waitFor({ timeout: 20000 });
   await A.getByRole('button', { name: 'Fai ora' }).click();
   await A.getByText('Backup fatto').waitFor();
   const [file] = await Promise.all([A.waitForEvent('download'), A.getByRole('button', { name: 'Scarica' }).click()]);
-  const js = JSON.parse(await readFile(await file.path(), 'utf8'));
-  assert.equal(js.lavori.length, prova ? 3 : 4);
-  passo('backup automatico, manuale e scaricato');
+  assert.ok(JSON.parse(await readFile(await file.path(), 'utf8')).lavori.length >= 16);
   await A.getByLabel('Nome nuovo utente').fill('Marta');
   await A.locator('section', { hasText: 'Utenti' }).first().getByRole('button', { name: 'Aggiungi' }).click();
   await A.locator('.voce', { hasText: 'Marta' }).waitFor();
   await A.getByRole('button', { name: '+ Garanzie / RMA' }).click();
   await A.locator('.voce', { hasText: 'Garanzie / RMA' }).waitFor();
-  await scatta(A, '7-impostazioni');
-  await A.getByRole('button', { name: 'Lavori', exact: true }).click();
-  await A.locator('tr', { hasText: 'Studio Verdi' }).click();
-  await A.locator('#f-cliente').fill('Studio Verdi 2'); await A.getByRole('button', { name: 'Salva', exact: true }).click();
-  await A.getByText('Studio Verdi 2').waitFor();
+  await A.locator('.voce', { hasText: 'Garanzie / RMA' }).getByRole('button', { name: 'Rinomina' }).click();
+  await A.getByLabel('Nuovo nome').fill('Garanzie'); await A.getByRole('button', { name: 'Salva' }).click();
+  await piu(B, 'Garanzie').waitFor();
+  await A.getByRole('button', { name: 'Conteggio' }).click();
+  await A.locator('.storico li', { hasText: '−1 Rientri' }).getByRole('button').click();
+  await A.getByRole('button', { name: 'Cancella', exact: true }).click(); await vale(A, 'Rientri', 3);
   await A.getByRole('button', { name: 'Impostazioni' }).click();
-  const scelta = A.getByLabel('Ripristina da un backup');
-  await scelta.selectOption({ index: 1 });
-  await A.getByRole('button', { name: /Riporta anche i modificati/ }).click();
-  await A.getByText('Ripristino completato').waitFor();
-  await A.getByRole('button', { name: 'Lavori', exact: true }).click();
-  await A.getByText('Studio Verdi', { exact: false }).first().waitFor();
-  assert.equal(await A.getByText('Studio Verdi 2').count(), 0);
-  passo('utenti, categorie, ripristino');
+  await A.getByLabel('Ripristina da un backup').selectOption({ index: 1 });
+  await A.getByRole('button', { name: /Riporta anche le modificate/ }).click();
+  await A.getByText('Ripristino completato').waitFor(); await vale(B, 'Rientri', 2);
+  passo('backup, utenti, categorie, ripristino');
   await scatta(B, '8-telefono-fine');
   assert.ok(await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'niente scorrimento laterale sul telefono');
   assert.deepEqual(errori, []);

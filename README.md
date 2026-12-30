@@ -1,6 +1,6 @@
 # Lab Pegaso
 
-Registro dei lavori di laboratorio: rientri, nuovi PC, assemblati, varie. Webapp per PC e smartphone, aggiornata in tempo reale, con storia delle modifiche per operatore e backup giornaliero.
+Contatore dei lavori di laboratorio: rientri, nuovi PC, assemblati, varie, con un tocco su + o −. Webapp per PC e smartphone, aggiornata in tempo reale, con storico per operatore e backup giornaliero.
 
 **Il repository è pubblico:** qui non vanno mai chiavi, password, backup o dati dei clienti.
 

@@ -1,5 +1,5 @@
 // Operazioni sui lavori, uguali per Firebase e modalità prova.
-import { CATEGORIE_INIZIALI, OPERATORI_INIZIALI, descriviModifiche, giornoIso } from './dati.js';
+import { CATEGORIE_INIZIALI, OPERATORI_INIZIALI, giornoIso } from './dati.js';
 
 const GIORNO = 86400000;
 const PEZZO = 250000; // caratteri per documento (limite Firestore: 1 MB)
@@ -30,64 +30,25 @@ export function creaLogica(b, chi) {
       ]);
     },
 
-    // ---------- lavori ----------
-    crea(dati, categoria) {
+    // ---------- conteggio ----------
+    /** Un tocco su + o −: una riga nuova. Più persone insieme non si sovrascrivono mai. */
+    segna(cat, segno) {
       const il = Date.now();
-      const id = b.nuovoId();
-      const check = Object.fromEntries((categoria.check || []).map((t, i) => [`v${i}`, { t, f: false }]));
-      const chiuso = dati.stato === 'chiuso';
-      const l = {
-        numero: null, cat: categoria.id, tipo: '', qta: 1, cliente: '', telefono: '', modello: '', seriale: '',
-        descr: '', note: '', stato: 'da_fare', esito: '', assegnato: '', urgente: false, apertoIl: il,
-        ...dati, check, aperto: !chiuso, chiusoIl: chiuso ? il : null, chiusoDa: chiuso ? chi().op.nome : '',
-        eliminato: false, creatoDa: chi().op.nome, creatoMail: chi().mail, modDa: chi().op.nome, modIl: il,
-        storia: [voce('Inserito', il)],
-      };
-      return { id, fine: b.scrivi([['set', `lavori/${id}`, l]]) };
-    },
-
-    /** Salva solo i campi cambiati: due persone sulla stessa scheda non si sovrascrivono. */
-    modifica(l, campi, nomi) {
-      const veri = Object.fromEntries(Object.entries(campi).filter(([k, v]) => l[k] !== v));
-      if (!Object.keys(veri).length) return Promise.resolve();
-      const il = Date.now();
-      const extra = {};
-      if ('stato' in veri) {
-        const chiuso = veri.stato === 'chiuso';
-        Object.assign(extra, { aperto: !chiuso, chiusoIl: chiuso ? il : null, chiusoDa: chiuso ? chi().op.nome : '' });
-        if (!chiuso && l.esito && !('esito' in veri)) veri.esito = '';
-      }
-      return b.scrivi([['upd', `lavori/${l.id}`, {
-        ...veri, ...extra, modDa: chi().op.nome, modIl: il,
-        storia: { __aggiungi: voce(descriviModifiche(l, veri, nomi), il) },
-      }]]);
-    },
-    spunta(l, k, f) {
-      const il = Date.now();
-      return b.scrivi([['upd', `lavori/${l.id}`, {
-        [`check.${k}.f`]: f, modDa: chi().op.nome, modIl: il,
-        storia: { __aggiungi: voce(`${f ? 'Fatto' : 'Da rifare'}: ${l.check[k].t}`, il) },
+      return b.scrivi([['set', `lavori/${b.nuovoId()}`, {
+        cat, qta: 1, segno, apertoIl: il, creatoDa: chi().op.nome, creatoMail: chi().mail, modDa: chi().op.nome, modIl: il,
+        eliminato: false, storia: [voce(segno > 0 ? 'Aggiunto' : 'Tolto', il)],
+        // campi richiesti dalle regole del database
+        stato: 'chiuso', aperto: false, numero: null,
       }]]);
     },
     cestina(l, eliminato) {
       const il = Date.now();
       return b.scrivi([['upd', `lavori/${l.id}`, {
-        eliminato, aperto: !eliminato && l.stato !== 'chiuso', modDa: chi().op.nome, modIl: il,
+        eliminato, modDa: chi().op.nome, modIl: il,
         storia: { __aggiungi: voce(eliminato ? 'Spostato nel cestino' : 'Ripreso dal cestino', il) },
       }]]);
     },
     eliminaPerSempre: (l) => b.scrivi([['del', `lavori/${l.id}`]]),
-
-    /** Numero progressivo per anno (26-0001). Serve la rete: senza, arriva appena torna. */
-    assegnaNumero: (id) => b.transazione(async (t) => {
-      const l = await t.leggi(`lavori/${id}`);
-      if (!l || l.numero) return;
-      const anno = new Date(l.apertoIl).getFullYear();
-      const cont = (await t.leggi('config/contatori')) || {};
-      const n = (cont[`a${anno}`] || 0) + 1;
-      t.scrivi('set', 'config/contatori', { ...cont, [`a${anno}`]: n });
-      t.scrivi('upd', `lavori/${id}`, { numero: `${String(anno).slice(2)}-${String(n).padStart(4, '0')}` });
-    }),
 
     // ---------- backup ----------
     /** Copia completa nel cloud. Senza id fa quella del giorno, se non l'ha già fatta un altro dispositivo. */
@@ -100,10 +61,10 @@ export function creaLogica(b, chi) {
         return true;
       });
       if (!mio) return null;
-      const [lavori, operatori, categorie, contatori] = await Promise.all([
-        b.elenca('lavori'), b.elenca('operatori'), b.leggi('config/categorie'), b.leggi('config/contatori'),
+      const [lavori, operatori, categorie] = await Promise.all([
+        b.elenca('lavori'), b.elenca('operatori'), b.leggi('config/categorie'),
       ]);
-      const s = JSON.stringify({ app: 'labpegaso', v: 1, il: Date.now(), lavori, operatori, categorie, contatori });
+      const s = JSON.stringify({ app: 'labpegaso', v: 1, il: Date.now(), lavori, operatori, categorie });
       const parti = Math.ceil(s.length / PEZZO);
       for (let i = 0; i < parti; i++) {
         await b.scrivi([['set', `backup/${id}/parti/${i}`, { s: s.slice(i * PEZZO, (i + 1) * PEZZO) }]]);
@@ -139,7 +100,6 @@ export function creaLogica(b, chi) {
       const ora = new Map((await b.elenca('lavori')).map((l) => [l.id, l]));
       return {
         il: c.il,
-        contatori: c.contatori || {},
         mancanti: c.lavori.filter((l) => !ora.has(l.id)),
         diversi: c.lavori.filter((l) => ora.has(l.id) && ora.get(l.id).modIl !== l.modIl),
         ora,
@@ -156,13 +116,6 @@ export function creaLogica(b, chi) {
           await b.scrivi([['upd', `lavori/${id}`, { ...l, modDa: chi().op.nome, modIl: Date.now(), storia: { __aggiungi: voce(nota) } }]]);
         }
       }
-      // i numeri nuovi non devono ripetere quelli ripristinati
-      await b.transazione(async (t) => {
-        const c = (await t.leggi('config/contatori')) || {};
-        const n = { ...c };
-        for (const [k, v] of Object.entries(cf.contatori)) n[k] = Math.max(n[k] || 0, v);
-        t.scrivi('set', 'config/contatori', n);
-      });
     },
 
     // ---------- impostazioni ----------
