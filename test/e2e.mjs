@@ -90,6 +90,25 @@ try {
   }
   // note: subito dopo il +, oppure dalla matita; la riga resta nella sua categoria
   await piu(A, 'Varie').click(); await vale(A, 'Varie', 11);
+  await A.bringToFront(); // una scheda dietro viene rallentata da Chrome
+  const freno = await A.context().newCDPSession(A); await freno.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.FRENO || 1) });
+  await A.evaluate(() => document.getElementById('toast').getAnimations()[0].currentTime = 0);
+  // l'avviso resta fermo 2 secondi, sfuma in 1 e sparisce; con il mouse sopra aspetta
+  const sfuma = await A.evaluate(() => new Promise((ok) => {
+    const el = document.getElementById('toast'); const r = [];
+    const t0 = el.getAnimations()[0].currentTime; const p0 = performance.now();
+    const f = () => { const t = performance.now() - p0 + t0; if (el.hidden || t > 6000) ok({ r, fine: t }); else { r.push([t, Number(getComputedStyle(el).opacity)]); requestAnimationFrame(f); } };
+    f();
+  }));
+  const calo = sfuma.r.filter(([t]) => t > 2050).map((x) => x[1]);
+  console.log('  sparito dopo', Math.round(sfuma.fine), 'ms; fotogrammi della dissolvenza', calo.length, '; salto massimo', Math.max(...calo.slice(1).map((v, i) => calo[i] - v)).toFixed(3));
+  assert.ok(sfuma.r.filter(([t]) => t < 1900).every((x) => x[1] === 1)); assert.ok(sfuma.fine > 2900 && sfuma.fine < 4500);
+  await freno.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  assert.ok(calo.every((v, i) => !i || v <= calo[i - 1]));
+  await meno(A, 'Varie').click(); await conferma(A); await vale(A, 'Varie', 10);
+  await piu(A, 'Varie').click(); await vale(A, 'Varie', 11);
+  await A.locator('#toast button').hover(); await A.waitForTimeout(3500);
+  assert.equal(await A.locator('#toast').evaluate((e) => getComputedStyle(e).opacity), '1');
   await A.locator('#toast').getByRole('button', { name: 'Aggiungi nota' }).click();
   await scatta(A, '2-nota');
   await A.getByLabel('Nota', { exact: true }).fill('  Sostituito  toner '); await A.keyboard.press('Enter');

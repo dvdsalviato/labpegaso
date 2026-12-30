@@ -45,24 +45,27 @@ function disegna() {
   });
 }
 
-let tToast;
+/** Avviso in basso: resta fermo, poi sfuma e sparisce (tempi in style.css). Con il mouse sopra aspetta. */
 function avviso(t, tasto, azione) {
   let el = document.getElementById('toast');
+  const chiudi = () => { try { el.hidePopover(); } catch { /* browser senza popover */ } el.hidden = true; };
   if (!el) {
     el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status');
     if ('popover' in el) el.popover = 'manual';
+    el.addEventListener('animationend', chiudi);
     document.body.append(el);
   }
-  el.textContent = t; el.hidden = false;
+  chiudi();
+  el.textContent = t; el.className = tasto ? 'breve' : '';
   if (tasto) {
     const k = document.createElement('button');
     k.type = 'button'; k.textContent = tasto;
-    k.onclick = () => { try { el.hidePopover(); } catch { /* idem */ } el.hidden = true; azione(); };
+    k.onclick = () => { chiudi(); azione(); };
     el.append(k);
   }
-  try { el.hidePopover(); el.showPopover(); } catch { /* browser senza popover */ }
-  clearTimeout(tToast);
-  tToast = setTimeout(() => { try { el.hidePopover(); } catch { /* idem */ } el.hidden = true; }, tasto ? 7000 : 4500);
+  void el.offsetWidth; // fa ripartire la dissolvenza da capo a ogni avviso
+  el.hidden = false;
+  try { el.showPopover(); } catch { /* browser senza popover */ }
 }
 function spiega(e) {
   console.warn(e);
