@@ -1,0 +1,33 @@
+// App Android: apre la webapp a schermo intero (Trusted Web Activity).
+// Non contiene dati né logica: si aggiorna da sola insieme al sito.
+plugins { id 'com.android.application' }
+
+def host = System.getenv('SITO') ?: 'labpegaso.firebaseapp.com'
+def chiave = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.dvdsalviato.labpegaso'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.dvdsalviato.labpegaso'
+        minSdk 23
+        targetSdk 35
+        versionCode((System.getenv('VERSIONE') ?: '1').toInteger())
+        versionName "1.${System.getenv('VERSIONE') ?: '0'}"
+        manifestPlaceholders = [host: host]
+        resValue 'string', 'url', "https://${host}/"
+        resValue 'string', 'asset_statements', "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"https://${host}\\\"}}]"
+    }
+    signingConfigs {
+        if (chiave) release {
+            storeFile file(chiave)
+            storeType 'PKCS12'
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'labpegaso'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes { release { minifyEnabled false; if (chiave) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

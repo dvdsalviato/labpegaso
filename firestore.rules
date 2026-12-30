@@ -1,0 +1,96 @@
+rules_version = '2';
+
+// Regole di Lab Pegaso.
+// Da incollare in Firebase > Firestore Database > Regole > Pubblica.
+//
+// - entra solo chi ha l'email Google nell'elenco "accessi"
+// - il primo account che accede fa la configurazione iniziale e diventa amministratore
+// - la storia di un lavoro si può solo allungare, mai riscrivere, e ogni voce porta l'email vera di chi scrive
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function mail() { return request.auth.token.email.lower(); }
+    function google() { return request.auth != null && request.auth.token.email_verified == true; }
+    function membro() {
+      return google() && exists(/databases/$(database)/documents/accessi/$(mail()));
+    }
+    function admin() {
+      return membro() && get(/databases/$(database)/documents/accessi/$(mail())).data.admin == true;
+    }
+
+    // Creato una volta sola, insieme al primo amministratore.
+    match /config/setup {
+      allow get: if google();
+      allow create: if google()
+        && request.resource.data.mail == mail()
+        && getAfter(/databases/$(database)/documents/accessi/$(mail())).data.admin == true;
+    }
+
+    match /accessi/{email} {
+      allow get: if google() && email == mail() || membro();
+      allow list: if membro();
+      allow create: if admin()
+        || (google() && email == mail()
+            && !exists(/databases/$(database)/documents/config/setup)
+            && getAfter(/databases/$(database)/documents/config/setup).data.mail == mail());
+      allow update: if admin();
+      // un amministratore non può togliere se stesso: ne resta sempre almeno uno
+      allow delete: if admin() && email != mail();
+    }
+
+    match /operatori/{id} {
+      allow read: if membro();
+      allow write: if admin();
+    }
+
+    match /config/categorie {
+      allow read: if membro();
+      allow write: if admin();
+    }
+
+    match /config/contatori {
+      allow read, create, update: if membro();
+    }
+
+    match /lavori/{id} {
+      function valido(d) {
+        return d.cat is string
+          && d.stato in ['da_fare', 'in_corso', 'attesa', 'pronto', 'chiuso']
+          && d.apertoIl is int && d.qta is int && d.qta >= 1
+          && d.aperto is bool && d.eliminato is bool
+          && d.storia is list;
+      }
+      function firmata(d) { return d.storia[d.storia.size() - 1].mail == mail(); }
+
+      allow read: if membro();
+      allow create: if membro() && valido(request.resource.data) && firmata(request.resource.data);
+      allow update: if membro() && valido(request.resource.data) && (
+        // assegnazione del numero progressivo
+        (resource.data.numero == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['numero']))
+        // modifica normale: aggiunge una sola voce di storia, firmata
+        || (request.resource.data.storia.size() == resource.data.storia.size() + 1
+          && request.resource.data.storia[0:resource.data.storia.size()] == resource.data.storia
+          && firmata(request.resource.data)
+          && request.resource.data.numero == resource.data.numero)
+      );
+      // definitiva solo dal cestino e solo per l'amministratore
+      allow delete: if admin() && resource.data.eliminato == true;
+    }
+
+    // Copie giornaliere. Si cancellano solo dopo 14 giorni (o le toglie l'amministratore).
+    match /backup/{id} {
+      function vecchio(d) { return d.il < request.time.toMillis() - 14 * 24 * 60 * 60 * 1000; }
+      allow read, create: if membro();
+      allow update: if membro() && resource.data.completo == false;
+      allow delete: if admin() || (membro() && vecchio(resource.data));
+
+      match /parti/{n} {
+        function padre() { return get(/databases/$(database)/documents/backup/$(id)).data; }
+        allow read: if membro();
+        allow create, update: if membro() && padre().completo == false;
+        allow delete: if admin() || (membro() && (vecchio(padre()) || padre().completo == false));
+      }
+    }
+  }
+}

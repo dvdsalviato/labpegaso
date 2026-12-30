@@ -1,0 +1,20 @@
+{
+  "name": "labpegaso",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/logica.test.mjs",
+    "test:regole": "firebase emulators:exec --project demo-lab --only firestore \"node --test test/regole.test.mjs\"",
+    "test:e2e": "firebase emulators:exec --project demo-lab --only auth,firestore,hosting \"node test/e2e.mjs\""
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "lit-html": "^3.3.3"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1"
+  }
+}

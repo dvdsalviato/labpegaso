@@ -1,0 +1,15 @@
+node_modules/
+public/
+.firebase/
+*.log
+# chiavi di firma e credenziali: mai nel repository (è pubblico)
+*.jks
+*.keystore
+*.p12
+*segreti*
+*service-account*.json
+google-services.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

@@ -1,0 +1,103 @@
+# A ogni push su main: prove, poi pubblicazione della webapp e APK firmato.
+# Secret: FIREBASE_SERVICE_ACCOUNT (sito), KEYSTORE_B64 e KEYSTORE_PASSWORD (APK).
+# Se un secret manca, quel pezzo si salta e il resto prosegue.
+name: Pubblica
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  checks: write
+
+concurrency:
+  group: pubblica
+  cancel-in-progress: false
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm i -g firebase-tools@15
+      - run: npx playwright install --with-deps chromium
+      - name: Regole del database
+        run: npm run test:regole 2>&1 | tee regole.log; exit ${PIPESTATUS[0]}
+      - name: App completa con due dispositivi
+        run: npm run test:e2e 2>&1 | tee e2e.log; exit ${PIPESTATUS[0]}
+      - name: Motivo dell'errore
+        if: failure()
+        run: |
+          for f in regole.log e2e.log; do
+            [ -f $f ] && echo "::error title=$f::$(tail -c 3000 $f | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          done; true
+
+  sito:
+    needs: prove
+    runs-on: ubuntu-latest
+    env:
+      CHIAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: cfg
+        run: |
+          if [ -n "$CHIAVE" ]; then echo "progetto=$(jq -r .project_id <<< "$CHIAVE")" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Manca FIREBASE_SERVICE_ACCOUNT: sito non pubblicato."; fi
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm run build
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: steps.cfg.outputs.progetto != ''
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ steps.cfg.outputs.progetto }}
+          channelId: live
+
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      CHIAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      VERSIONE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - id: cfg
+        run: |
+          if [ -n "$CHIAVE" ]; then echo "SITO=$(jq -r .project_id <<< "$CHIAVE").firebaseapp.com" >> "$GITHUB_ENV"; fi
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            base64 -di <<< "$KEYSTORE_B64" > "$RUNNER_TEMP/chiave.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/chiave.jks" >> "$GITHUB_ENV"
+            if [ -n "$CHIAVE" ]; then echo "firma=si" >> "$GITHUB_OUTPUT"; fi
+          else echo "::notice::Manca la firma: APK solo di prova, non pubblicato."; fi
+      - run: gradle -p android assembleRelease --no-daemon
+      - name: Impronte dell'APK
+        if: steps.cfg.outputs.firma == 'si'
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          S=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner
+          $S verify --print-certs $APK | tee impronte.txt
+          IMPRONTA=$(sed -n 's/.*SHA-256 digest: //p' impronte.txt | head -1 | tr a-f A-F | sed 's/../&:/g; s/:$//')
+          grep -q "$IMPRONTA" src/.well-known/assetlinks.json || { echo "::error::La firma non corrisponde ad assetlinks.json"; exit 1; }
+          cp $APK LabPegaso.apk
+      - name: Pubblica APK
+        if: steps.cfg.outputs.firma == 'si'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view app >/dev/null 2>&1 || gh release create app --title "Lab Pegaso per Android" --notes "Apre la webapp a schermo intero. Gli aggiornamenti arrivano da soli."
+          gh release upload app LabPegaso.apk --clobber

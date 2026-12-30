@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dvdsalviato.labpegaso",
+      "sha256_cert_fingerprints": ["C0:45:A3:FF:B8:9D:70:65:E0:25:5A:F6:9B:D0:05:EC:8A:A8:58:81:4F:5E:E0:7F:3B:5F:47:F2:A8:5E:02:81"]
+    }
+  }
+]
