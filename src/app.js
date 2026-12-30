@@ -46,7 +46,7 @@ function disegna() {
 }
 
 let tToast;
-function avviso(t) {
+function avviso(t, tasto, azione) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status');
@@ -54,9 +54,15 @@ function avviso(t) {
     document.body.append(el);
   }
   el.textContent = t; el.hidden = false;
+  if (tasto) {
+    const k = document.createElement('button');
+    k.type = 'button'; k.textContent = tasto;
+    k.onclick = () => { try { el.hidePopover(); } catch { /* idem */ } el.hidden = true; azione(); };
+    el.append(k);
+  }
   try { el.hidePopover(); el.showPopover(); } catch { /* browser senza popover */ }
   clearTimeout(tToast);
-  tToast = setTimeout(() => { try { el.hidePopover(); } catch { /* idem */ } el.hidden = true; }, 4500);
+  tToast = setTimeout(() => { try { el.hidePopover(); } catch { /* idem */ } el.hidden = true; }, tasto ? 7000 : 4500);
 }
 function spiega(e) {
   console.warn(e);
@@ -69,10 +75,10 @@ function spiega(e) {
 const segnala = (p) => Promise.resolve(p).catch((e) => avviso(spiega(e)));
 
 /** Finestra di scelta: restituisce il valore del tasto, o null. */
-function chiedi(titolo, corpo, scelte, annulla = 'Annulla') {
+function chiedi(titolo, corpo, scelte, annulla = 'Annulla', campo = null) {
   S.domanda?.fine(null);
   return new Promise((fine) => {
-    S.domanda = { titolo, corpo, scelte, annulla, fine: (v) => { S.domanda = null; disegna(); fine(v); } };
+    S.domanda = { titolo, corpo, scelte, annulla, campo, fine: (v) => { S.domanda = null; disegna(); fine(v); } };
     disegna();
   });
 }
@@ -226,7 +232,21 @@ async function conOperatore() {
   return !!id;
 }
 async function aggiungi(cat) {
-  if (await conOperatore()) segnala(L.segna(cat));
+  if (!(await conOperatore())) return;
+  const { id, fine } = L.segna(cat);
+  segnala(fine);
+  avviso(`+1 ${nomi.categoria(cat)}`, 'Aggiungi nota', () => {
+    const l = S.mese.find((x) => x.id === id);
+    if (l) annota(l);
+  });
+}
+async function annota(l) {
+  // le note già usate nella categoria vengono suggerite mentre si scrive
+  const usate = [...new Set([...S.mese, ...(S.altro || [])].filter((x) => x.cat === l.cat && x.nota).map((x) => x.nota))].slice(0, 100);
+  const t = await chiedi('Cos\'è stato fatto?', `${nomi.categoria(l.cat)}, ${dataOra(l.apertoIl)}`, [], 'Annulla', { valore: l.nota || '', usate });
+  if (t === null || !mia(l)) return;
+  const nota = t.trim().replace(/\s+/g, ' ');
+  if (nota !== (l.nota || '')) segnala(L.annota(l, nota));
 }
 // Ognuno toglie solo le proprie righe: quelle dell'operatore scelto in alto.
 const mia = (l) => !!S.op && nomeOp(l) === S.op.nome;
@@ -451,19 +471,21 @@ function storico(l, titolo, elenco) {
   return html`<div class="storico">${ordinati.map(([k, v]) => {
     const mostra = v.slice(0, Math.max(0, posto)); posto -= mostra.length;
     return html`${k ? html`<h3>${k} <span class="num">${somma(v)}</span></h3>` : nothing}
-      ${mostra.length ? html`<ul>${repeat(mostra, (x) => x.id, (x) => html`<li class=${Date.now() - x.apertoIl < 3000 ? 'nuova' : ''}><span><b>${nomeOp(x)}</b> <span class="num ${valore(x) < 0 ? 'rosso' : ''}">${segnato(valore(x))}</span> ${nomi.categoria(x.cat)}</span>
+      ${mostra.length ? html`<ul>${repeat(mostra, (x) => x.id, (x) => html`<li class=${Date.now() - x.apertoIl < 3000 ? 'nuova' : ''}><span><b>${nomeOp(x)}</b> <span class="num ${valore(x) < 0 ? 'rosso' : ''}">${segnato(valore(x))}</span> ${x.nota ? html`<i title=${nomi.categoria(x.cat)}>${x.nota}</i>` : nomi.categoria(x.cat)}</span>
         <time class="tenue num">${perGiorno ? '' : `${data(x.apertoIl)} `}${ora(x.apertoIl)}</time>
+        <button class="nudo" style=${mia(x) ? '' : 'visibility:hidden'} aria-label=${x.nota ? 'Modifica nota' : 'Aggiungi nota'} title=${x.nota ? 'Modifica nota' : 'Aggiungi nota'} @click=${() => annota(x)}>${matita}</button>
         <button class="nudo" style=${mia(x) ? '' : 'visibility:hidden'} aria-label="Cancella riga" title="Cancella riga" @click=${() => cancella(x)}>×</button></li>`)}</ul>` : nothing}`;
   })}</div>
   ${l.length > S.quanti ? html`<button @click=${() => { S.quanti += 200; disegna(); }}>Mostra altri</button>` : nothing}`;
 }
+const matita = html`<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.8 2.900l2.300 2.300-7.600 7.600z"/></svg>`;
 async function cancella(x) {
   if (!(await chiedi('Sei sicuro di voler cancellare?', rigaTesto(x), [{ v: 1, t: 'Cancella', rosso: true }])) || !mia(x)) return;
   segnala(L.cestina(x, true));
 }
 function esportaCsv(l, titolo) {
-  scarica(`lab ${titolo}.csv`, csv([['Data', 'Ora', 'Categoria', 'Operatore', 'Quantità'],
-    ...[...l].reverse().map((x) => [data(x.apertoIl), ora(x.apertoIl), nomi.categoria(x.cat), nomeOp(x), valore(x)])]), 'text/csv;charset=utf-8');
+  scarica(`lab ${titolo}.csv`, csv([['Data', 'Ora', 'Categoria', 'Operatore', 'Quantità', 'Nota'],
+    ...[...l].reverse().map((x) => [data(x.apertoIl), ora(x.apertoIl), nomi.categoria(x.cat), nomeOp(x), valore(x), x.nota || ''])]), 'text/csv;charset=utf-8');
 }
 
 function domanda() {
@@ -471,6 +493,10 @@ function domanda() {
   if (!d) return nothing;
   return html`<dialog class="piccolo" aria-labelledby="titolo-domanda" @cancel=${(e) => { e.preventDefault(); d.fine(null); }}>
     <div class="corpo"><h2 id="titolo-domanda">${d.titolo}</h2>${d.corpo ? html`<p>${d.corpo}</p>` : nothing}
+    ${d.campo ? html`<form class="riga" @submit=${(e) => { e.preventDefault(); d.fine(e.target.testo.value); }}>
+      <input name="testo" maxlength="120" autocomplete="off" autofocus list="note-usate" aria-label="Nota" placeholder="Es. sostituito SSD" value=${d.campo.valore}>
+      <datalist id="note-usate">${d.campo.usate.map((x) => html`<option value=${x}></option>`)}</datalist>
+      <button class="forte">Salva</button></form>` : nothing}
     <div class="scelte">${d.scelte.map((x) => html`<button type="button" class=${x.rosso ? 'rosso' : ''} @click=${() => d.fine(x.v)}>${x.t}</button>`)}
       ${d.annulla ? html`<button type="button" class="nudo" @click=${() => d.fine(null)}>${d.annulla}</button>` : nothing}</div></div></dialog>`;
 }
@@ -573,7 +599,7 @@ function pCategorie(ad) {
   </section>`;
 }
 let stopCestino;
-const rigaTesto = (l) => `${nomeOp(l)} ${segnato(valore(l))} ${nomi.categoria(l.cat)}, ${dataOra(l.apertoIl)}`;
+const rigaTesto = (l) => `${nomeOp(l)} ${segnato(valore(l))} ${nomi.categoria(l.cat)}${l.nota ? ` (${l.nota})` : ''}, ${dataOra(l.apertoIl)}`;
 function pCestino(ad) {
   return html`<section class="pannello"><h2>Cestino</h2>
     ${!S.cestino ? html`<div class="riga"><button @click=${() => { stopCestino?.(); stopCestino = b.guarda('lavori', [['eliminato', '==', true]], (l) => { S.cestino = l.sort((a, c) => c.modIl - a.modIl); disegna(); }, (e) => avviso(spiega(e))); }}>Mostra righe cancellate</button></div>`

@@ -33,12 +33,20 @@ export function creaLogica(b, chi) {
     // ---------- conteggio ----------
     /** Un tocco su +: una riga nuova, che vale 1. Più persone insieme non si sovrascrivono mai. */
     segna(cat) {
-      const il = Date.now();
-      return b.scrivi([['set', `lavori/${b.nuovoId()}`, {
+      const il = Date.now(); const id = b.nuovoId();
+      return { id, fine: b.scrivi([['set', `lavori/${id}`, {
         cat, qta: 1, segno: 1, apertoIl: il, creatoDa: chi().op.nome, creatoMail: chi().mail, modDa: chi().op.nome, modIl: il,
         eliminato: false, storia: [voce('Aggiunto', il)],
         // campi richiesti dalle regole del database
         stato: 'chiuso', aperto: false, numero: null,
+      }]]) };
+    },
+    /** Nota facoltativa: dice cos'è stato fatto, la riga resta contata nella sua categoria. */
+    annota(l, nota) {
+      const il = Date.now();
+      return b.scrivi([['upd', `lavori/${l.id}`, {
+        nota, modDa: chi().op.nome, modIl: il,
+        storia: { __aggiungi: voce(nota ? `Nota: ${nota}` : 'Nota tolta', il) },
       }]]);
     },
     cestina(l, eliminato) {

@@ -88,6 +88,24 @@ try {
     await A.waitForFunction(() => document.querySelector('.conta[aria-label="Assemblati"] > b').textContent === '2', null, { timeout: 60000 });
     passo('tocchi senza rete inviati al ritorno');
   }
+  // note: subito dopo il +, oppure dalla matita; la riga resta nella sua categoria
+  await piu(A, 'Varie').click(); await vale(A, 'Varie', 11);
+  await A.locator('#toast').getByRole('button', { name: 'Aggiungi nota' }).click();
+  await scatta(A, '2-nota');
+  await A.getByLabel('Nota', { exact: true }).fill('  Sostituito  toner '); await A.keyboard.press('Enter');
+  const conNota = (p, t) => p.locator('.storico li', { hasText: t });
+  await conNota(B, 'Davide +1 Sostituito toner').waitFor(); await vale(B, 'Varie', 11);
+  assert.equal(await conNota(B, 'Sostituito toner').locator('i').evaluate((e) => getComputedStyle(e).fontStyle), 'italic');
+  assert.equal(await conNota(B, 'Sostituito toner').getByRole('button').count(), 0, 'le note degli altri non si toccano');
+  await conNota(A, 'Sostituito toner').getByRole('button', { name: 'Modifica nota' }).click();
+  await A.getByLabel('Nota', { exact: true }).fill('Sostituito tamburo'); await A.getByRole('button', { name: 'Salva' }).click();
+  await conNota(B, 'Sostituito tamburo').waitFor();
+  await A.locator('.storico li', { hasText: 'Davide +1 Rientri' }).first().getByRole('button', { name: 'Aggiungi nota' }).click();
+  await A.getByLabel('Nota', { exact: true }).fill('Schermo rotto'); await A.keyboard.press('Enter');
+  await conNota(B, 'Davide +1 Schermo rotto').waitFor(); await vale(B, 'Rientri', 2);
+  await scatta(A, '2-note'); await scatta(B, '3-note');
+  await conNota(A, 'Sostituito tamburo').getByRole('button', { name: 'Cancella riga' }).click(); await conferma(A); await vale(B, 'Varie', 10);
+  passo('note');
   // ordine delle categorie: mouse sul PC, dito sul telefono, ognuno il suo
   const ordine = (p) => p.locator('.conta').evaluateAll((x) => x.map((e) => [Number(getComputedStyle(e).order), e.ariaLabel]).sort((a, c) => a[0] - c[0]).map((e) => e[1]).join());
   const centro = async (p, c, f = 'h2') => { const r = await p.locator(`.conta[aria-label="${c}"] ${f}`).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
@@ -120,9 +138,9 @@ try {
   await scatta(A, '4-anno');
   await A.locator('#f-periodo').selectOption(''); await A.locator('#f-ordine').selectOption('recenti');
   const [foglio] = await Promise.all([A.waitForEvent('download'), A.getByRole('button', { name: 'Esporta per Excel' }).click()]);
-  assert.match(await readFile(await foglio.path(), 'utf8'), /Rientri;Davide;1/);
+  assert.match(await readFile(await foglio.path(), 'utf8'), /Rientri;Davide;1;Schermo rotto/);
   passo('filtri, ordinamento, riepilogo, Excel');
-  await B.locator('.storico li', { hasText: 'Giacomo +1 Nuovi PC' }).getByRole('button').click();
+  await B.locator('.storico li', { hasText: 'Giacomo +1 Nuovi PC' }).getByRole('button', { name: 'Cancella riga' }).click();
   await conferma(B); await vale(A, 'Nuovi PC', 0);
   // Davide toglie la sua ultima Varie anche se dopo c'è quella di Giacomo
   const varie = async (n) => (await righe(A)).filter((x) => x.trim() === `${n} +1 Varie`).length;
@@ -149,7 +167,7 @@ try {
   await A.getByLabel('Nuovo nome').fill('Garanzie'); await A.getByRole('button', { name: 'Salva' }).click();
   await piu(B, 'Garanzie').waitFor(); await scatta(A, '7-impostazioni');
   await A.getByRole('button', { name: 'Conteggio' }).click();
-  await A.locator('.storico li', { hasText: 'Davide +1 Rientri' }).first().getByRole('button').click();
+  await A.locator('.storico li', { hasText: 'Davide +1 Rientri' }).first().getByRole('button', { name: 'Cancella riga' }).click();
   await conferma(A); await vale(A, 'Rientri', 1);
   await A.getByRole('button', { name: 'Impostazioni' }).click();
   await A.getByLabel('Ripristina da un backup').selectOption({ index: 1 });
